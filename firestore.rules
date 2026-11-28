@@ -1,0 +1,194 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'photoURL', 'bestVR', 'bestDM', 'bestQR',
+          'bestSJTBand', 'totalDrills', 'gymHighScore', 'carHighScore',
+          'reelSolved', 'streakDays', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 512))
+        && (!('bestVR' in data) || (data.bestVR is number && data.bestVR >= 0 && data.bestVR <= 900))
+        && (!('bestDM' in data) || (data.bestDM is number && data.bestDM >= 0 && data.bestDM <= 900))
+        && (!('bestQR' in data) || (data.bestQR is number && data.bestQR >= 0 && data.bestQR <= 900))
+        && (!('bestSJTBand' in data) || (data.bestSJTBand is number && data.bestSJTBand >= 1 && data.bestSJTBand <= 4))
+        && (!('totalDrills' in data) || (data.totalDrills is number && data.totalDrills >= 0 && data.totalDrills <= 1000000))
+        && (!('gymHighScore' in data) || (data.gymHighScore is number && data.gymHighScore >= 0 && data.gymHighScore <= 1000000))
+        && (!('carHighScore' in data) || (data.carHighScore is number && data.carHighScore >= 0 && data.carHighScore <= 1000000))
+        && (!('reelSolved' in data) || (data.reelSolved is number && data.reelSolved >= 0 && data.reelSolved <= 1000000))
+        && (!('streakDays' in data) || (data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 36500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateSettings(data) {
+      return data.keys().hasAll(['uid', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'theme', 'muslimModeEnabled', 'prayerAlertsEnabled',
+          'fajr', 'zuhr', 'asr', 'maghrib', 'isha', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && (!('email' in data) || (data.email is string && data.email.size() <= 200))
+        && (!('theme' in data) || data.theme in ['light', 'dark'])
+        && (!('muslimModeEnabled' in data) || data.muslimModeEnabled is bool)
+        && (!('prayerAlertsEnabled' in data) || data.prayerAlertsEnabled is bool)
+        && (!('fajr' in data) || (data.fajr is string && data.fajr.size() <= 10))
+        && (!('zuhr' in data) || (data.zuhr is string && data.zuhr.size() <= 10))
+        && (!('asr' in data) || (data.asr is string && data.asr.size() <= 10))
+        && (!('maghrib' in data) || (data.maghrib is string && data.maghrib.size() <= 10))
+        && (!('isha' in data) || (data.isha is string && data.isha.size() <= 10))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDrillSession(data) {
+      return data.keys().hasAll(['userId', 'mode', 'subtest', 'correctCount', 'totalQuestions', 'createdAt'])
+        && data.keys().hasOnly([
+          'userId', 'mode', 'subtest', 'correctCount', 'totalQuestions',
+          'scaledScore', 'band', 'avgTimeSec', 'summary', 'createdAt'
+        ])
+        && data.userId is string && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.mode in ['exam', 'drill', 'live', 'car', 'reel', 'gym']
+        && data.subtest in ['VR', 'DM', 'QR', 'SJT', 'MIXED', 'FULL']
+        && data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 500
+        && data.totalQuestions is number && data.totalQuestions >= 0 && data.totalQuestions <= 500
+        && (!('scaledScore' in data) || (data.scaledScore is number && data.scaledScore >= 0 && data.scaledScore <= 3600))
+        && (!('band' in data) || (data.band is number && data.band >= 1 && data.band <= 4))
+        && (!('avgTimeSec' in data) || (data.avgTimeSec is number && data.avgTimeSec >= 0 && data.avgTimeSec <= 3600))
+        && (!('summary' in data) || (data.summary is string && data.summary.size() <= 500))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatThread(data) {
+      return data.keys().hasAll(['userId', 'title', 'topic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'title', 'topic', 'questionRef', 'createdAt', 'updatedAt'])
+        && data.userId is string && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.topic in ['VR', 'DM', 'QR', 'SJT', 'STRATEGY', 'GENERAL']
+        && (!('questionRef' in data) || (data.questionRef is string && data.questionRef.size() <= 200))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['userId', 'role', 'text', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'role', 'text', 'svgDiagram', 'createdAt'])
+        && data.userId is string && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.role in ['user', 'model']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 20000
+        && (!('svgDiagram' in data) || (data.svgDiagram is string && data.svgDiagram.size() <= 30000))
+        && data.createdAt is timestamp;
+    }
+
+    // Connection check document (read-only ping)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoURL', 'bestVR', 'bestDM', 'bestQR',
+          'bestSJTBand', 'totalDrills', 'gymHighScore', 'carHighScore',
+          'reelSolved', 'streakDays', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /private/{settingDocId} {
+        allow get: if isValidId(userId) && isValidId(settingDocId) && isOwner(userId);
+        allow create: if isValidId(userId) && isValidId(settingDocId)
+          && isOwner(userId)
+          && isValidPrivateSettings(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(settingDocId)
+          && isOwner(userId)
+          && isValidPrivateSettings(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'email', 'theme', 'muslimModeEnabled', 'prayerAlertsEnabled',
+            'fajr', 'zuhr', 'asr', 'maghrib', 'isha', 'updatedAt'
+          ]);
+        allow delete: if isValidId(userId) && isValidId(settingDocId) && isOwner(userId);
+      }
+
+      match /drillSessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(sessionId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidDrillSession(incoming())
+          && incoming().createdAt == request.time;
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+      }
+
+      match /chatThreads/{threadId} {
+        allow get: if isValidId(userId) && isValidId(threadId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(threadId)
+          && isOwner(userId)
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && isValidChatThread(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(threadId)
+          && isOwner(userId)
+          && isValidChatThread(incoming())
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(threadId) && isOwner(userId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(threadId) && isValidId(messageId) && isOwner(userId);
+          allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+          allow create: if isValidId(userId) && isValidId(threadId) && isValidId(messageId)
+            && isOwner(userId)
+            && exists(/databases/$(database)/documents/users/$(userId)/chatThreads/$(threadId))
+            && isValidChatMessage(incoming())
+            && incoming().createdAt == request.time;
+          allow delete: if isValidId(userId) && isValidId(threadId) && isValidId(messageId) && isOwner(userId);
+        }
+      }
+    }
+  }
+}

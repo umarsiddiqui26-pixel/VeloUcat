@@ -1,0 +1,112 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public/owner user stats and profile summary for VeloUCAT.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoURL": { "type": "string", "maxLength": 512 },
+        "bestVR": { "type": "number" },
+        "bestDM": { "type": "number" },
+        "bestQR": { "type": "number" },
+        "bestSJTBand": { "type": "number" },
+        "totalDrills": { "type": "number" },
+        "gymHighScore": { "type": "number" },
+        "carHighScore": { "type": "number" },
+        "reelSolved": { "type": "number" },
+        "streakDays": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "createdAt", "updatedAt"]
+    },
+    "UserPrivateSettings": {
+      "title": "UserPrivateSettings",
+      "description": "Private PII and Muslim Mode prayer alert preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "theme": { "type": "string", "enum": ["light", "dark"] },
+        "muslimModeEnabled": { "type": "boolean" },
+        "prayerAlertsEnabled": { "type": "boolean" },
+        "fajr": { "type": "string", "maxLength": 10 },
+        "zuhr": { "type": "string", "maxLength": 10 },
+        "asr": { "type": "string", "maxLength": 10 },
+        "maghrib": { "type": "string", "maxLength": 10 },
+        "isha": { "type": "string", "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "updatedAt"]
+    },
+    "DrillSession": {
+      "title": "DrillSession",
+      "description": "Completed UCAT drill, exam, car game, or reel session record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["exam", "drill", "live", "car", "reel", "gym"] },
+        "subtest": { "type": "string", "enum": ["VR", "DM", "QR", "SJT", "MIXED", "FULL"] },
+        "correctCount": { "type": "number" },
+        "totalQuestions": { "type": "number" },
+        "scaledScore": { "type": "number" },
+        "band": { "type": "number" },
+        "avgTimeSec": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mode", "subtest", "correctCount", "totalQuestions", "createdAt"]
+    },
+    "ChatThread": {
+      "title": "ChatThread",
+      "description": "Topic-scoped Gemini AI Tutor chat thread.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "topic": { "type": "string", "enum": ["VR", "DM", "QR", "SJT", "STRATEGY", "GENERAL"] },
+        "questionRef": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "topic", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a Gemini AI Tutor thread.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "svgDiagram": { "type": "string", "maxLength": 30000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile and high-level UCAT performance stats."
+    },
+    "/users/{userId}/private/{settingDocId}": {
+      "schema": { "$ref": "#/entities/UserPrivateSettings" },
+      "description": "Private PII and Muslim Mode prayer settings isolated from public reads."
+    },
+    "/users/{userId}/drillSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/DrillSession" },
+      "description": "Historical UCAT drill and exam performance logs."
+    },
+    "/users/{userId}/chatThreads/{threadId}": {
+      "schema": { "$ref": "#/entities/ChatThread" },
+      "description": "Topic-organized AI Tutor conversation threads."
+    },
+    "/users/{userId}/chatThreads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages and inline SVG diagrams in a Tutor chat thread."
+    }
+  }
+}
