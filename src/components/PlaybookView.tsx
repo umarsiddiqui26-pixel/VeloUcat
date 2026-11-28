@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Target,
 } from "lucide-react";
+import { safeFetchJson } from "../lib/safeFetchJson";
 
 const SHORTCUTS = [
   { key: "Alt + N", action: "Move to Next question" },
@@ -34,15 +35,17 @@ export const PlaybookView: React.FC = () => {
     setLoadingMap(true);
     setMapError("");
     try {
-      const res = await fetch("/api/ai/maps", {
+      const { ok, data } = await safeFetchJson<{
+        text: string;
+        places: Array<{ title: string; uri: string }>;
+      }>("/api/ai/maps", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query: `Pearson VUE UCAT test centers near ${cityQuery.trim()}`,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not look up test centers.");
+      if (!ok) throw new Error(data.error || "Could not look up test centers.");
       setMapResult(data);
     } catch (err: unknown) {
       setMapError(err instanceof Error ? err.message : "Test center lookup failed.");

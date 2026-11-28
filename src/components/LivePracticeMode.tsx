@@ -16,6 +16,7 @@ import {
 } from "../data/questionEngine";
 import { QuestionStimulusView } from "./QuestionStimulusView";
 import { AITutorPanel } from "./AITutorPanel";
+import { safeFetchJson } from "../lib/safeFetchJson";
 
 interface LivePracticeModeProps {
   userUid: string | null;
@@ -108,13 +109,16 @@ export const LivePracticeMode: React.FC<LivePracticeModeProps> = ({
     setGenerating(true);
     setGenError("");
     try {
-      const res = await fetch("/api/ai/generate-question", {
+      const { ok, data } = await safeFetchJson<{
+        passageTitle?: string;
+        stimulus?: string;
+        questions?: any[];
+      }>("/api/ai/generate-question", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ subtest: targetSub }),
       });
-      const data = await res.json();
-      if (!res.ok || !Array.isArray(data.questions) || data.questions.length === 0) {
+      if (!ok || !Array.isArray(data.questions) || data.questions.length === 0) {
         throw new Error(data.error || "Could not generate a fresh question.");
       }
 

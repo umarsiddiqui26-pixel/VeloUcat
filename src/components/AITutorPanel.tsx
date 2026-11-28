@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { ChatMessageItem, ChatThreadItem, ChatTopic, UCATQuestion } from "../types/ucat";
 import { sanitizeSvg } from "../lib/sanitizeSvg";
+import { safeFetchJson } from "../lib/safeFetchJson";
 import {
   addFirestoreChatMessage,
   createFirestoreChatThread,
@@ -322,7 +323,10 @@ export const AITutorPanel: React.FC<AITutorPanelProps> = ({
     }
 
     try {
-      const res = await fetch("/api/ai/chat", {
+      const { ok, data } = await safeFetchJson<{
+        text?: string;
+        svgDiagram?: string;
+      }>("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -333,8 +337,7 @@ export const AITutorPanel: React.FC<AITutorPanelProps> = ({
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok) {
+      if (!ok) {
         throw new Error(data.error || "Failed to reach VeloUCAT Tutor.");
       }
 
@@ -394,19 +397,22 @@ export const AITutorPanel: React.FC<AITutorPanelProps> = ({
         const buffer = await blob.arrayBuffer();
         const base64 = arrayBufferToBase64(buffer);
         try {
-          const res = await fetch("/api/ai/transcribe", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ audioBase64: base64, mimeType: blob.type || "audio/webm" }),
-          });
-          const data = await res.json();
-          if (data.transcript) {
-            setInput((prev) => (prev ? `${prev} ${data.transcript}` : data.transcript));
+          const { data } = await safeFetchJson<{ transcript?: string }>(
+            "/api/ai/transcribe",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ audioBase64: base64, mimeType: blob.type || "audio/webm" }),
+            }
+          );
+          const transcript = data.transcript;
+          if (transcript) {
+            setInput((prev) => (prev ? `${prev} ${transcript}` : transcript));
           } else if (data.error) {
             setErrorMsg(data.error);
           }
-        } catch {
-          setErrorMsg("Voice transcription failed.");
+        } catch (err) {
+          setErrorMsg(err instanceof Error ? err.message : "Voice transcription failed.");
         }
       };
       recorder.start();
@@ -426,13 +432,12 @@ export const AITutorPanel: React.FC<AITutorPanelProps> = ({
     }
     setSpeakingId(msgId);
     try {
-      const res = await fetch("/api/ai/tts", {
+      const { ok, data } = await safeFetchJson<{ audioUrl?: string }>("/api/ai/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ text }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.audioUrl) {
+      if (!ok || !data.audioUrl) {
         setSpeakingId(null);
         setErrorMsg(data.error || "Voice playback unavailable.");
         return;
@@ -494,16 +499,21 @@ export const AITutorPanel: React.FC<AITutorPanelProps> = ({
       micStreamRef.current = stream;
 
       const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-      const ws = new WebSocket(`${protocol}//${window.location.host}/api/live`);
+      const configuredWsUrl = (import.meta.env.VITE_LIVE_WS_URL || "").trim();
+      const wsUrl = configuredWsUrl || `${protocol}//${window.location.host}/api/live`;
+      const ws = new WebSocket(wsUrl);
       liveWsRef.current = ws;
 
       const playCtx = new AudioContext({ sampleRate: 24000 });
+      await playCtx.resume().catch(() => {});
       playCtxRef.current = playCtx;
       nextStartTimeRef.current = playCtx.currentTime;
 
+      let openedOnce = false;
       ws.onopen = async () => {
+        openedOnce = true;
         setLiveActive(true);
-        setLiveStatus("Live voice connected — speak naturally");
+        setLiveStatus("Connecting Gemini Live voice...");
 
         if (activeQuestion) {
           ws.send(
@@ -516,30 +526,45 @@ export const AITutorPanel: React.FC<AITutorPanelProps> = ({
         }
 
         const micCtx = new AudioContext({ sampleRate: 16000 });
+        await micCtx.resume().catch(() => {});
         micCtxRef.current = micCtx;
         const source = micCtx.createMediaStreamSource(stream);
         const processor = micCtx.createScriptProcessor(4096, 1, 1);
+        const silentGain = micCtx.createGain();
+        silentGain.gain.value = 0;
 
         processor.onaudioprocess = (e) => {
           if (ws.readyState !== WebSocket.OPEN) return;
-          const floatData = e.inputBuffer.getChannelData(0);
-          const int16 = new Int16Array(floatData.length);
-          for (let i = 0; i < floatData.length; i++) {
-            const clamped = Math.max(-1, Math.min(1, floatData[i]));
+          const input = e.inputBuffer.getChannelData(0);
+          const ratio = micCtx.sampleRate / 16000;
+          const targetLen =
+            ratio === 1 ? input.length : Math.max(1, Math.floor(input.length / ratio));
+          const int16 = new Int16Array(targetLen);
+          for (let i = 0; i < targetLen; i++) {
+            const sample = ratio === 1 ? input[i] : input[Math.floor(i * ratio)];
+            const clamped = Math.max(-1, Math.min(1, sample));
             int16[i] = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
           }
           ws.send(JSON.stringify({ audio: arrayBufferToBase64(int16.buffer) }));
         };
 
         source.connect(processor);
-        processor.connect(micCtx.destination);
+        processor.connect(silentGain);
+        silentGain.connect(micCtx.destination);
       };
 
       ws.onmessage = (event) => {
         try {
           const msg = JSON.parse(event.data);
+          if (msg.ready) {
+            setLiveStatus("Live voice connected — speak naturally");
+          }
           if (msg.error) {
             setErrorMsg(msg.error);
+            stopLiveVoice();
+            return;
+          }
+          if (msg.closed) {
             stopLiveVoice();
             return;
           }
@@ -580,7 +605,21 @@ export const AITutorPanel: React.FC<AITutorPanelProps> = ({
         }
       };
 
+      ws.onerror = () => {
+        if (!openedOnce) {
+          setErrorMsg(
+            "Real-time Live Voice requires a WebSocket server (not supported on Vercel serverless). Use the Mic button to speak and Listen button for audio."
+          );
+        }
+        stopLiveVoice();
+      };
+
       ws.onclose = () => {
+        if (!openedOnce) {
+          setErrorMsg(
+            "Real-time Live Voice WebSocket unavailable on this host. Use the Mic button + Listen button for voice tutoring."
+          );
+        }
         stopLiveVoice();
       };
     } catch {

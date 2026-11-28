@@ -22,6 +22,7 @@ import {
   auth,
   ensureUserProfile,
   fetchDrillSessions,
+  formatAuthError,
   loadPrivateSettings,
   loadUserProfile,
   saveDrillSession,
@@ -81,6 +82,8 @@ export default function App() {
   const [section, setSection] = useState<AppSection>("dashboard");
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const hydratedUidRef = useRef<string | null>(null);
 
   // Theme & Muslim Mode & Study Tools
   const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -130,7 +133,7 @@ export default function App() {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
 
-  // 3. Persist settings locally + to Firestore when signed in
+  // 3. Persist settings locally + to Firestore when signed in & hydrated
   useEffect(() => {
     try {
       localStorage.setItem(
@@ -145,7 +148,7 @@ export default function App() {
     } catch {
       // ignore storage error
     }
-    if (user) {
+    if (user && hydratedUidRef.current === user.uid) {
       savePrivateSettings(user.uid, user.email || "candidate@veloucat.app", {
         theme,
         muslimModeEnabled,
@@ -170,7 +173,11 @@ export default function App() {
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
-      if (!nextUser) return;
+      if (!nextUser) {
+        hydratedUidRef.current = null;
+        return;
+      }
+      setAuthError(null);
       try {
         await ensureUserProfile(nextUser);
         const [profile, priv, remoteHistory] = await Promise.all([
@@ -193,6 +200,7 @@ export default function App() {
             isha: priv.isha || DEFAULT_PRAYERS.isha,
           });
         }
+        hydratedUidRef.current = nextUser.uid;
 
         setStats((prev) => ({
           ...prev,
@@ -232,7 +240,13 @@ export default function App() {
               : prev.history,
         }));
       } catch (err) {
+        hydratedUidRef.current = nextUser.uid;
         console.error("Error hydrating signed-in user:", err);
+        setAuthError(
+          err instanceof Error
+            ? err.message
+            : "Signed in, but could not sync cloud profile."
+        );
       }
     });
     return () => unsub();
@@ -310,6 +324,7 @@ export default function App() {
   const handleAuthClick = async () => {
     if (authLoading) return;
     setAuthLoading(true);
+    setAuthError(null);
     try {
       if (user) {
         await signOutUser();
@@ -318,6 +333,7 @@ export default function App() {
       }
     } catch (err) {
       console.error("Auth action error:", err);
+      setAuthError(formatAuthError(err));
     } finally {
       setAuthLoading(false);
     }
@@ -471,12 +487,28 @@ export default function App() {
               ) : (
                 <>
                   <LogIn className="w-3.5 h-3.5" />
-                  Sign In
+                  {authLoading ? "Signing in..." : "Sign In"}
                 </>
               )}
             </button>
           </div>
         </header>
+
+        {authError && (
+          <div className="bg-rose-600 text-white px-4 py-2.5 text-xs font-medium flex items-center justify-between gap-3">
+            <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-3">
+              <span>{authError}</span>
+              <button
+                type="button"
+                onClick={() => setAuthError(null)}
+                className="p-1 rounded hover:bg-rose-700 shrink-0"
+                aria-label="Dismiss auth error"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Sub-Bar: Workspace Utility Controls + Mobile Mode Switcher */}
         <div className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">

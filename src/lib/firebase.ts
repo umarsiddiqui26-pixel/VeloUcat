@@ -28,6 +28,32 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: "select_account" });
+
+export function formatAuthError(error: unknown): string {
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code)
+      : "";
+  const host = typeof window !== "undefined" ? window.location.hostname : "this domain";
+
+  if (code === "auth/unauthorized-domain") {
+    return `Domain "${host}" is not authorized in Firebase Auth yet. Add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`;
+  }
+  if (code === "auth/popup-blocked") {
+    return "Your browser blocked the Google Sign-In popup. Allow popups for this site and click Sign In again.";
+  }
+  if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+    return "Google Sign-In popup was closed before finishing. Try again.";
+  }
+  if (code === "auth/operation-not-allowed") {
+    return "Google Sign-In provider is disabled in Firebase Console → Authentication → Sign-in method.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "Network error during Google Sign-In. Check your connection and try again.";
+  }
+  return error instanceof Error ? error.message : "Could not complete Google Sign-In.";
+}
 
 export enum OperationType {
   CREATE = "create",

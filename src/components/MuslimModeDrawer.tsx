@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { X, Bell, BellOff, MapPin, Loader2, ExternalLink } from "lucide-react";
 import { PrayerTimes } from "../types/ucat";
+import { safeFetchJson } from "../lib/safeFetchJson";
 
 interface MuslimModeDrawerProps {
   open: boolean;
@@ -76,7 +77,10 @@ export const MuslimModeDrawer: React.FC<MuslimModeDrawerProps> = ({
     setMosqueError("");
     const runSearch = async (lat?: number, lng?: number) => {
       try {
-        const res = await fetch("/api/ai/maps", {
+        const { ok, data } = await safeFetchJson<{
+          text: string;
+          places: Array<{ title: string; uri: string }>;
+        }>("/api/ai/maps", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -85,8 +89,7 @@ export const MuslimModeDrawer: React.FC<MuslimModeDrawerProps> = ({
             longitude: lng,
           }),
         });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Unable to fetch nearby mosques");
+        if (!ok) throw new Error(data.error || "Unable to fetch nearby mosques");
         setMosqueResult(data);
       } catch (err) {
         setMosqueError(err instanceof Error ? err.message : "Search failed.");
